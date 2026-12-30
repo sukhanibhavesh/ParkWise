@@ -1,4 +1,4 @@
-from flask import render_template, flash, redirect, url_for, request, jsonify
+from flask import render_template, flash, redirect, url_for, request, jsonify, abort
 from flask_login import current_user, login_required
 from app import db
 from app.main import bp
@@ -7,6 +7,18 @@ from datetime import datetime, timedelta, timezone
 
 GRACE_MINUTES = 30      # time after the planned end before a spot is auto-released
 REMIND_MINUTES = 15     # start warning this long before the planned end
+
+MALLS = [
+    {'slug': 'phoenix-marketcity', 'name': 'Phoenix Marketcity', 'address': 'Phoenix Marketcity, 207, Pune Nagar Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014', 'map_query': 'Phoenix Marketcity Pune', 'levels': ['G', 'B1', 'B2']},
+    {'slug': 'amanora-mall', 'name': 'Amanora Mall', 'address': 'Hadapsar-Kharadi Bypass, Hadapsar, Pune, Maharashtra 411028', 'map_query': 'Amanora Mall Pune', 'levels': ['G', 'B1']},
+    {'slug': 'phoenix-mall-of-the-millennium', 'name': 'Phoenix Mall of the Millennium', 'address': 'Phoenix Mall of the Millennium, Wakad, Pune, Maharashtra 411057', 'map_query': 'Phoenix Mall of the Millennium Pune', 'levels': ['B1', 'B2', 'B3']},
+    {'slug': 'the-pavillion', 'name': 'The Pavillion', 'address': 'Senapati Bapat Road, next to JW Marriott, Model Colony, Shivajinagar, Pune, Maharashtra 411016', 'map_query': 'The Pavillion Pune', 'levels': ['B1', 'B2']},
+    {'slug': 'westend-mall', 'name': 'Westend Mall', 'address': 'DP Road, Aundh, Pune, Maharashtra 411007', 'map_query': 'Westend Mall Pune', 'levels': ['G', 'B1']},
+    {'slug': 'seasons-mall', 'name': 'Seasons Mall', 'address': 'Magarpatta City, Hadapsar, Pune, Maharashtra 411013', 'map_query': 'Seasons Mall Pune', 'levels': ['B1', 'B2']},
+]
+
+FOUR_WHEELER_SPOTS_PER_LEVEL = 20
+TWO_WHEELER_SPOTS_PER_LEVEL = 30
 
 def _naive_utc(dt):
     """Store all times as naive UTC."""
@@ -90,15 +102,30 @@ def health():
 @bp.route('/')
 @bp.route('/index')
 def index():
-    malls = [
-        {'name': 'Phoenix Marketcity', 'address': 'Phoenix Marketcity, 207, Pune Nagar Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014', 'map_query': 'Phoenix Marketcity Pune'},
-        {'name': 'Amanora Mall', 'address': 'Hadapsar-Kharadi Bypass, Hadapsar, Pune, Maharashtra 411028', 'map_query': 'Amanora Mall Pune'},
-        {'name': 'Seasons Mall', 'address': 'Magarpatta City, Hadapsar, Pune, Maharashtra 411013', 'map_query': 'Seasons Mall Pune'},
-        {'name': 'Westend Mall', 'address': 'DP Road, Aundh, Pune, Maharashtra 411007', 'map_query': 'Westend Mall Pune'},
-        {'name': 'The Pavillion', 'address': 'Senapati Bapat Road, next to JW Marriott, Model Colony, Shivajinagar, Pune, Maharashtra 411016', 'map_query': 'The Pavillion Pune'},
-        {'name': 'Kumar Pacific Mall', 'address': 'Shankar Sheth Road, near Swargate, Pune, Maharashtra', 'map_query': 'Kumar Pacific Mall Pune'},
-    ]
-    return render_template('index.html', title='Find a mall', malls=malls)
+    return render_template('index.html', title='Find a mall', malls=MALLS)
+
+@bp.route('/malls/<slug>')
+def mall_dashboard(slug):
+    mall = next((item for item in MALLS if item['slug'] == slug), None)
+    if mall is None:
+        abort(404)
+
+    levels = []
+    for level in mall['levels']:
+        levels.append({
+            'name': level,
+            'four_wheeler_spots': [f'{level}-{section}{number:02d}' for section in ('A', 'B') for number in range(1, 11)],
+            'two_wheeler_spots': [f'{level}-{section}{number:02d}' for section in ('C', 'D') for number in range(1, 16)],
+        })
+
+    return render_template(
+        'mall_dashboard.html',
+        title=f"{mall['name']} parking",
+        mall=mall,
+        levels=levels,
+        four_wheeler_capacity=FOUR_WHEELER_SPOTS_PER_LEVEL,
+        two_wheeler_capacity=TWO_WHEELER_SPOTS_PER_LEVEL,
+    )
 def count_free(spots, spot_type):
     return len([s for s in spots if s.status == 'free' and s.spot_type == spot_type])
 

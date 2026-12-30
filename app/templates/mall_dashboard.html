@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Browse the planned parking levels and spaces at {{ mall.name }} with ParkWise.">
+    <title>{{ mall.name }} Parking | ParkWise</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { color-scheme:light; --ink:#10231d; --muted:#68766f; --green:#176b4b; --mint:#eaf5ef; --line:#e3e9e4; }
+        * { box-sizing:border-box; }
+        body { margin:0; background:#f7f9f6; color:var(--ink); font-family:'DM Sans',sans-serif; }
+        .topbar { min-height:76px; display:flex; align-items:center; justify-content:space-between; gap:16px; max-width:1200px; padding:12px 24px; margin:auto; }
+        .brand { display:inline-flex; align-items:center; gap:11px; color:var(--ink); text-decoration:none; }
+        .brand-logo { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:var(--green); color:white; font-size:22px; font-weight:800; letter-spacing:-1px; box-shadow:0 5px 12px rgba(23,107,75,.2); }
+        .brand-name { font-size:24px; font-weight:800; letter-spacing:-1px; }
+        .back-link { color:var(--green); font-size:13px; font-weight:700; text-decoration:none; }
+        main { max-width:1200px; margin:auto; padding:34px 24px 72px; }
+        .intro { padding:34px 38px; border:1px solid var(--line); border-radius:24px; background:linear-gradient(120deg,#fff,#f0f7f1); }
+        .eyebrow { color:var(--green); font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+        h1 { margin:10px 0 8px; font-size:clamp(30px,4vw,44px); letter-spacing:-1.5px; line-height:1.12; }
+        .address { max-width:760px; margin:0; color:var(--muted); font-size:15px; line-height:1.6; overflow-wrap:anywhere; }
+        .capacity-row { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+        .capacity { padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:#415047; font-size:12px; font-weight:700; }
+        .section-head { display:flex; align-items:end; justify-content:space-between; gap:16px; margin:38px 0 18px; }
+        .section-head h2 { margin:0 0 4px; font-size:24px; letter-spacing:-.6px; }
+        .section-head p { margin:0; color:var(--muted); font-size:13px; }
+        .level-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+        .level-card { min-width:0; padding:22px; border:1px solid var(--line); border-radius:18px; background:#fff; box-shadow:0 5px 20px rgba(23,54,38,.035); }
+        .level-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:16px; border-bottom:1px solid var(--line); }
+        .level-head h3 { margin:0; font-size:20px; }
+        .spot-total { color:var(--muted); font-size:12px; font-weight:700; }
+        .vehicle-group { margin-top:17px; }
+        .vehicle-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+        .vehicle-head h4 { margin:0; font-size:13px; }
+        .vehicle-head span { color:var(--muted); font-size:11px; font-weight:700; }
+        .spot-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:7px; }
+        .spot { min-width:0; padding:7px 3px; border:1px solid #dce9df; border-radius:7px; background:var(--mint); color:#315b40; text-align:center; font-size:10px; font-weight:700; white-space:nowrap; }
+        .note { margin-top:20px; padding:15px 17px; border:1px solid #dfece2; border-radius:13px; background:#f0f7f1; color:#52685a; font-size:13px; line-height:1.55; }
+        footer { max-width:1200px; margin:auto; padding:0 24px 28px; color:#87928b; font-size:12px; }
+        @media (max-width:760px) { .level-grid { grid-template-columns:1fr; } }
+        @media (max-width:520px) { .topbar { min-height:66px; padding:10px 16px; } .brand-name { font-size:21px; } main { padding:20px 16px 50px; } .intro { padding:27px 22px; border-radius:19px; } .level-card { padding:18px; } .spot-grid { grid-template-columns:repeat(5,minmax(0,1fr)); } .section-head { align-items:start; flex-direction:column; } }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/" aria-label="ParkWise home"><span class="brand-logo" aria-hidden="true">P</span><span class="brand-name">ParkWise</span></a>
+        <a class="back-link" href="/">← All Pune malls</a>
+    </header>
+    <main>
+        <section class="intro" aria-labelledby="mall-title">
+            <span class="eyebrow">Parking dashboard</span>
+            <h1 id="mall-title">{{ mall.name }}</h1>
+            <p class="address">📍 {{ mall.address }}</p>
+            <div class="capacity-row" aria-label="Planned parking capacity per level">
+                <span class="capacity">🚗 {{ four_wheeler_capacity }} four-wheeler spaces per level</span>
+                <span class="capacity">🛵 {{ two_wheeler_capacity }} two-wheeler spaces per level</span>
+            </div>
+        </section>
+        <section aria-labelledby="levels-title">
+            <div class="section-head">
+                <div><h2 id="levels-title">Parking levels</h2><p>Browse the planned spaces on each level.</p></div>
+                <span class="spot-total">{{ levels|length }} levels</span>
+            </div>
+            <div class="level-grid">
+                {% for level in levels %}
+                <article class="level-card" aria-labelledby="level-{{ loop.index }}">
+                    <div class="level-head"><h3 id="level-{{ loop.index }}">Level {{ level.name }}</h3><span class="spot-total">{{ level.four_wheeler_spots|length + level.two_wheeler_spots|length }} planned spaces</span></div>
+                    <section class="vehicle-group" aria-label="Four-wheeler spaces">
+                        <div class="vehicle-head"><h4>🚗 Four-wheelers</h4><span>{{ level.four_wheeler_spots|length }} spaces</span></div>
+                        <div class="spot-grid">{% for spot in level.four_wheeler_spots %}<span class="spot">{{ spot }}</span>{% endfor %}</div>
+                    </section>
+                    <section class="vehicle-group" aria-label="Two-wheeler spaces">
+                        <div class="vehicle-head"><h4>🛵 Two-wheelers</h4><span>{{ level.two_wheeler_spots|length }} spaces</span></div>
+                        <div class="spot-grid">{% for spot in level.two_wheeler_spots %}<span class="spot">{{ spot }}</span>{% endfor %}</div>
+                    </section>
+                </article>
+                {% endfor %}
+            </div>
+            <aside class="note"><strong>Planned layout:</strong> parking spaces are sample capacity estimates based on the existing ParkWise layout. Live availability and reservations are not connected yet.</aside>
+        </section>
+    </main>
+    <footer>© ParkWise · Parking plans for Pune mall visits.</footer>
+</body>
+</html>

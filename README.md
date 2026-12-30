@@ -1,2 +1,35 @@
 # ParkWise
-ParkWise helps visitors find their way to popular malls across Pune. It lists six malls with their locations and map directions. Visitors can browse the directory without signing in. Parking availability and reservations are planned for future updates. The long-term goal is to make arriving and parking at the mall easier.
+
+ParkWise helps mall visitors in Pune find their destination and, as the product grows, check parking availability and reserve a space before arrival.
+
+## Current POC
+
+The public home page lists six malls in Pune with their addresses and map directions. Each mall has a parking dashboard that shows its levels and a planned layout. The app has no login or registration flow; visitors can open the site directly.
+
+The level dashboards show estimated capacities of 20 four-wheeler and 30 two-wheeler spaces per level, based on the earlier parking layout. These are planned spaces, not live availability, and reservations are not connected yet. Future phases include live occupancy, advance reservations with QR based payment, and occupancy updates from Adreno proximity sensor devices.
+
+## Mall directory
+
+- Phoenix Marketcity — G, B1, B2
+- Amanora Mall — G, B1
+- Phoenix Mall of the Millennium — B1, B2, B3
+- The Pavillion — B1, B2
+- Westend Mall — G, B1
+- Seasons Mall — B1, B2
+
+## Run locally
+
+Requires Python 3.10 or newer.
+
+```powershell
+python -m venv venv
+.\venv\Scripts\activate
+pip install -r requirements.txt
+python wsgi.py
+```
+
+Open http://127.0.0.1:8000.
+
+## Project notes
+
+ParkWise began as a copy of ParkSpot. The existing parking facility, account, and administration modules remain in the codebase as legacy scaffolding, but they are not linked from the public ParkWise home page. The current version focuses on the Pune mall directory.
