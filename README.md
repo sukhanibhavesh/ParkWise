@@ -6,7 +6,7 @@ ParkWise helps mall visitors in Pune find their destination and, as the product 
 
 The public home page lists six malls in Pune with their addresses and map directions. Each mall has a parking dashboard that shows its levels and a planned layout. The app has no login or registration flow; visitors can open the site directly.
 
-The level dashboards show estimated capacities of 20 four-wheeler and 30 two-wheeler spaces per level, based on the earlier parking layout. These are planned spaces, not live availability, and reservations are not connected yet. Future phases include live occupancy, advance reservations with QR based payment, and occupancy updates from Adreno proximity sensor devices.
+The level dashboards show estimated capacities of 20 four-wheeler and 30 two-wheeler spaces per level, based on the earlier parking layout. Amanora Mall currently has sample availability data across its 100 planned spaces: 40 occupied, 20 booked, and 40 available. This is demonstration data, not live sensor availability, and reservations are not connected yet. Future phases include live occupancy, advance reservations with QR based payment, and occupancy updates from Adreno proximity sensor devices.
 
 ## Mall directory
 

@@ -19,6 +19,9 @@ MALLS = [
 
 FOUR_WHEELER_SPOTS_PER_LEVEL = 20
 TWO_WHEELER_SPOTS_PER_LEVEL = 30
+AVAILABILITY_BY_MALL = {
+    'amanora-mall': {'occupied_percent': 40, 'booked_percent': 20},
+}
 
 def _naive_utc(dt):
     """Store all times as naive UTC."""
@@ -102,7 +105,11 @@ def health():
 @bp.route('/')
 @bp.route('/index')
 def index():
-    return render_template('index.html', title='Find a mall', malls=MALLS)
+    malls = [
+        {**mall, 'availability': AVAILABILITY_BY_MALL.get(mall['slug'])}
+        for mall in MALLS
+    ]
+    return render_template('index.html', title='Find a mall', malls=malls)
 
 @bp.route('/malls/<slug>')
 def mall_dashboard(slug):
@@ -110,19 +117,49 @@ def mall_dashboard(slug):
     if mall is None:
         abort(404)
 
+    availability = AVAILABILITY_BY_MALL.get(slug)
     levels = []
     for level in mall['levels']:
+        four_wheeler_codes = [f'{level}-{section}{number:02d}' for section in ('A', 'B') for number in range(1, 11)]
+        two_wheeler_codes = [f'{level}-{section}{number:02d}' for section in ('C', 'D') for number in range(1, 16)]
+
+        def prepare_spots(codes):
+            if not availability:
+                return [{'name': code, 'status': 'planned'} for code in codes]
+            occupied_count = len(codes) * availability['occupied_percent'] // 100
+            booked_count = len(codes) * availability['booked_percent'] // 100
+            return [
+                {
+                    'name': code,
+                    'status': 'occupied' if index < occupied_count else
+                              'booked' if index < occupied_count + booked_count else 'available',
+                }
+                for index, code in enumerate(codes)
+            ]
+
         levels.append({
             'name': level,
-            'four_wheeler_spots': [f'{level}-{section}{number:02d}' for section in ('A', 'B') for number in range(1, 11)],
-            'two_wheeler_spots': [f'{level}-{section}{number:02d}' for section in ('C', 'D') for number in range(1, 16)],
+            'four_wheeler_spots': prepare_spots(four_wheeler_codes),
+            'two_wheeler_spots': prepare_spots(two_wheeler_codes),
         })
+
+    availability_summary = None
+    if availability:
+        total_spots = len(levels) * (FOUR_WHEELER_SPOTS_PER_LEVEL + TWO_WHEELER_SPOTS_PER_LEVEL)
+        occupied_count = total_spots * availability['occupied_percent'] // 100
+        booked_count = total_spots * availability['booked_percent'] // 100
+        availability_summary = [
+            {'name': 'Occupied', 'percent': availability['occupied_percent'], 'count': occupied_count, 'status': 'occupied'},
+            {'name': 'Booked', 'percent': availability['booked_percent'], 'count': booked_count, 'status': 'booked'},
+            {'name': 'Available', 'percent': 100 - availability['occupied_percent'] - availability['booked_percent'], 'count': total_spots - occupied_count - booked_count, 'status': 'available'},
+        ]
 
     return render_template(
         'mall_dashboard.html',
         title=f"{mall['name']} parking",
         mall=mall,
         levels=levels,
+        availability_summary=availability_summary,
         four_wheeler_capacity=FOUR_WHEELER_SPOTS_PER_LEVEL,
         two_wheeler_capacity=TWO_WHEELER_SPOTS_PER_LEVEL,
     )
