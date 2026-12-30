@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Explore the parking map for {{ mall.name }} with ParkWise.">
+    <title>{{ mall.name }} Park Map | ParkWise</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root { color-scheme:light; --ink:#10231d; --green:#176b4b; }
+        body { background:#f7f9f6; color:var(--ink); }
+        .pm-topbar { min-height:68px; display:flex; align-items:center; justify-content:space-between; gap:14px; max-width:1440px; padding:10px 24px; margin:auto; }
+        .pm-brand { display:inline-flex; align-items:center; gap:10px; color:var(--ink); font-size:22px; font-weight:800; letter-spacing:-.8px; text-decoration:none; }
+        .pm-logo { display:grid; place-items:center; width:36px; height:36px; border-radius:11px; background:var(--green); color:#fff; font-size:20px; }
+        .pm-back { color:var(--green); font-size:13px; font-weight:700; text-decoration:none; }
+        .pm-map-viewport { width:100%; overflow:auto; overscroll-behavior:contain; padding:4px 4px 20px; touch-action:pan-x pan-y; }
+        .pm-scene-shell { position:relative; isolation:isolate; perspective:1200px; width:100%; min-width:720px; margin:0 auto 14px; transition:width .2s ease; }
+        .pm-scene-shell::after { content:''; position:absolute; z-index:-1; left:2%; right:2%; bottom:-11px; height:22px; border-radius:0 0 24px 24px; background:linear-gradient(180deg,#94a3b8,#475569); box-shadow:0 18px 24px rgba(15,23,42,.2); }
+        #pm-svg { display:block; position:relative; width:100%; height:auto; border:1px solid #cbd5e1; border-radius:18px; overflow:hidden; background:#dce5ee; box-shadow:0 18px 34px rgba(15,23,42,.2),inset 0 1px rgba(255,255,255,.8); transform:rotateX(5deg) rotateZ(-.45deg); transform-origin:center 56%; transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .45s ease; }
+        .pm-scene-shell:hover #pm-svg { transform:rotateX(2deg) rotateZ(0); box-shadow:0 24px 42px rgba(15,23,42,.24); }
+        .pm-scene-shell.flat { perspective:none; }
+        .pm-scene-shell.flat::after { display:none; }
+        .pm-scene-shell.flat #pm-svg,.pm-scene-shell.flat:hover #pm-svg { transform:none; border-radius:10px; box-shadow:0 4px 14px rgba(15,23,42,.12); }
+        .pm-spot-group { cursor:pointer; }
+        .pm-spot { stroke:rgba(255,255,255,.95); stroke-width:1; cursor:pointer; filter:drop-shadow(0 2px 1px rgba(15,23,42,.25)); transition:filter .18s ease,opacity .18s ease; }
+        .pm-spot.free { fill:#22c55e; } .pm-spot.occupied { fill:#ef4444; } .pm-spot.booked { fill:#f97316; } .pm-spot.planned { fill:#94a3b8; }
+        .pm-spot.sel { stroke:#fff; stroke-width:3; filter:drop-shadow(0 0 4px #0f172a) drop-shadow(0 0 2px #fff); }
+        .pm-spot-group:hover .pm-spot { filter:drop-shadow(0 5px 3px rgba(15,23,42,.35)); }
+        .pm-spot-number { font:700 7.5px sans-serif; fill:#0f172a; pointer-events:none; paint-order:stroke; stroke:rgba(255,255,255,.85); stroke-width:.7px; }
+        .pm-road-curb { stroke:#64748b; stroke-width:31; fill:none; stroke-linecap:round; opacity:.5; }
+        .pm-road { stroke:#334155; stroke-width:24; fill:none; stroke-linecap:round; }
+        .pm-road-center { stroke:#f8d36c; stroke-width:1.3; fill:none; stroke-dasharray:8 9; opacity:.9; }
+        .pm-lbl { font:700 11px sans-serif; fill:#1e3a5f; paint-order:stroke; stroke:#eaf0f6; stroke-width:2.5px; stroke-linejoin:round; }
+        .pm-way { font:700 7px sans-serif; fill:#f8fafc; letter-spacing:.5px; }
+        .pm-floor-tab { display:inline-flex!important; align-items:center; gap:.55rem; }
+        .pm-floor-counts { display:inline-flex; gap:.35rem; font-size:.72rem; opacity:.9; }
+        .pm-floor-counts span { border-radius:999px; padding:.1rem .35rem; background:rgba(255,255,255,.55); }
+        .nav-pills .nav-link.active .pm-floor-counts span { background:rgba(255,255,255,.2); }
+        .pm-legend { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .75rem; }
+        .pm-legend-item { display:inline-flex; align-items:center; gap:.3rem; padding:.2rem .5rem; border:1px solid #e2e8f0; border-radius:999px; background:#fff; white-space:nowrap; }
+        .pm-legend-dot { width:.65rem; height:.65rem; border-radius:3px; display:inline-block; }
+        .pm-map-controls { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.5rem; margin-bottom:.35rem; }
+        .pm-selected-status { display:inline-flex; align-items:center; padding:.2rem .65rem; border-radius:999px; font-size:.8rem; font-weight:700; text-transform:capitalize; }
+        .pm-selected-status.available { color:#166534; background:#dcfce7; }
+        .pm-selected-status.occupied { color:#991b1b; background:#fee2e2; }
+        .pm-selected-status.booked { color:#9a3412; background:#ffedd5; }
+        .pm-selected-status.planned { color:#475569; background:#e2e8f0; }
+        .pm-level-summary { display:flex; flex-wrap:wrap; gap:7px; }
+        .pm-level-summary span { padding:5px 8px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; color:#475569; font-size:11px; font-weight:700; }
+        @media (max-width:767.98px) { .pm-topbar { padding-inline:16px; } .pm-floor-tab { display:grid!important; gap:.15rem; } .pm-floor-counts { font-size:.65rem; } .pm-legend { gap:.35rem; } .pm-map-controls { justify-content:flex-start; } }
+        @media (prefers-reduced-motion:reduce) { #pm-svg,.pm-spot,.pm-scene-shell { transition:none!important; } #pm-svg,.pm-scene-shell:hover #pm-svg { transform:none; } }
+    </style>
+</head>
+<body>
+    <header class="pm-topbar">
+        <a class="pm-brand" href="/" aria-label="ParkWise home"><span class="pm-logo" aria-hidden="true">P</span>ParkWise</a>
+        <a class="pm-back" href="{{ url_for('main.mall_dashboard', slug=mall.slug) }}">← {{ mall.name }} dashboard</a>
+    </header>
+    <main class="container-fluid px-3 px-xl-4 py-3" style="max-width:1440px">
+        <div class="d-flex flex-wrap align-items-center justify-content-between mb-3 gap-2">
+            <div><h1 class="h3 fw-bold mb-0">🗺️ Park Map · {{ mall.name }}</h1><p class="text-muted mb-0">Choose a parking level and inspect the planned bays.</p></div>
+            {% if availability_summary %}<div class="pm-level-summary" aria-label="Sample availability summary">
+                {% for item in availability_summary %}<span>{{ item.percent }}% {{ item.name|lower }}</span>{% endfor %}
+            </div>{% else %}<span class="badge rounded-pill text-bg-light border px-3 py-2">Planned layout</span>{% endif %}
+        </div>
+        <div class="row g-3">
+            <section class="col-12 col-lg-8" id="pm-map-col" aria-label="Parking map">
+                <ul class="nav nav-pills mb-2 gap-2" id="pm-tabs" aria-label="Parking levels"></ul>
+                <div class="pm-map-controls">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Map perspective">
+                        <button type="button" class="btn btn-outline-primary" data-render="2d">2D</button>
+                        <button type="button" class="btn btn-primary" data-render="3d">3D</button>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Map zoom">
+                        <button type="button" class="btn btn-outline-secondary" id="pm-zoom-out" aria-label="Zoom out">−</button><span class="btn btn-light border" id="pm-zoom-label">100%</span><button type="button" class="btn btn-outline-secondary" id="pm-zoom-in" aria-label="Zoom in">+</button><button type="button" class="btn btn-outline-secondary" id="pm-zoom-reset">Reset</button>
+                    </div>
+                </div>
+                <div class="pm-map-viewport" id="pm-map-viewport" aria-label="Scrollable parking map">
+                    <div class="pm-scene-shell" id="pm-scene-shell" aria-label="Parking deck map"><svg id="pm-svg" viewBox="0 0 800 360" role="img" aria-label="Parking bays for the selected level"></svg></div>
+                </div>
+                <div class="pm-legend small text-muted mt-1" aria-label="Map legend">
+                    <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#22c55e"></i>Available</span>
+                    <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#ef4444"></i>Occupied</span>
+                    <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#f97316"></i>Booked</span>
+                    <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#94a3b8"></i>Planned</span>
+                </div>
+            </section>
+            <aside class="col-12 col-lg-4" id="pm-panel" aria-label="Selected parking bay details">
+                <div class="card border-0 shadow-sm rounded-4 mb-3"><div class="card-body">
+                    <div id="pm-info" class="text-muted">Select a bay on the map to see its status.</div>
+                    <hr><div class="pm-level-summary"><span>🚗 20 car bays / level</span><span>🛵 30 bike bays / level</span></div>
+                </div></div>
+                <div class="card border-0 shadow-sm rounded-4"><div class="card-body">
+                    <h2 class="h6 fw-bold">Level layout</h2>
+                    <p class="small text-muted mb-2">A and B sections are four-wheeler bays. C and D sections are two-wheeler bays.</p>
+                    {% if availability_summary %}<p class="small text-muted mb-0">Amanora Mall sample data is reflected in the bay colors. Availability is not live.</p>{% else %}<p class="small text-muted mb-0">This map shows the planned parking layout.</p>{% endif %}
+                </div></div>
+            </aside>
+        </div>
+    </main>
+    <script>
+        const SPOTS = {{ spots|tojson }};
+        const LEVELS = {{ levels|tojson }};
+        const state = { level: LEVELS[0], selected: null, mapMode: '3d', zoom: 1 };
+        const byId = id => document.getElementById(id);
+
+        function spotPosition(spot) {
+            const match = spot.number.match(/([A-D])(\d+)$/);
+            const section = match[1], index = Number(match[2]);
+            const car = spot.type === '4W';
+            const group = ['A', 'C'].includes(section) ? 0 : 1;
+            const count = car ? 10 : 15;
+            const unit = 280 / count;
+            return { car, section, index, x: (group === 0 ? 95 : 425) + (index - 0.5) * unit, y: car ? 64 : 167, width: car ? 24 : 17, height: car ? 36 : 30 };
+        }
+
+        function mapLevel(level) {
+            let svg = `<defs><linearGradient id="pm-floor" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient><pattern id="pm-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#94a3b8" stroke-width=".55"/></pattern></defs>`;
+            svg += `<rect x="8" y="8" width="784" height="344" rx="26" fill="url(#pm-floor)"/><rect x="8" y="8" width="784" height="344" rx="26" fill="url(#pm-grid)" opacity=".28"/>`;
+            svg += `<rect x="86" y="42" width="294" height="45" rx="10" fill="#bfdbfe" opacity=".52"/><rect x="420" y="42" width="294" height="45" rx="10" fill="#bfdbfe" opacity=".52"/><rect x="86" y="146" width="294" height="42" rx="10" fill="#bbf7d0" opacity=".5"/><rect x="420" y="146" width="294" height="42" rx="10" fill="#bbf7d0" opacity=".5"/>`;
+            const road = (x1,y1,x2,y2) => `<path class="pm-road-curb" d="M${x1},${y1} L${x2},${y2}"/><path class="pm-road" d="M${x1},${y1} L${x2},${y2}"/><path class="pm-road-center" d="M${x1},${y1} L${x2},${y2}"/>`;
+            svg += road(45,45,45,300)+road(755,45,755,300)+road(45,300,755,300)+road(45,115,755,115)+road(45,225,755,225);
+            svg += `<rect x="168" y="239" width="134" height="43" rx="8" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/><text class="pm-lbl" x="235" y="253" text-anchor="middle">LOBBY 1</text><text class="pm-lbl" x="235" y="269" text-anchor="middle">Lifts · Stairs</text><rect x="498" y="239" width="134" height="43" rx="8" fill="#fef3c7" stroke="#a16207" stroke-width="1.4"/><text class="pm-lbl" x="565" y="253" text-anchor="middle">LOBBY 2</text><text class="pm-lbl" x="565" y="269" text-anchor="middle">Lifts · Stairs</text>`;
+            svg += `<text class="pm-lbl" x="235" y="30" text-anchor="middle">A · CARS</text><text class="pm-lbl" x="565" y="30" text-anchor="middle">B · CARS</text><text class="pm-lbl" x="235" y="204" text-anchor="middle">C · BIKES</text><text class="pm-lbl" x="565" y="204" text-anchor="middle">D · BIKES</text>`;
+            if (level === 'G') svg += `<rect x="376" y="314" width="42" height="5" rx="2" fill="#16a34a"/><text class="pm-lbl" x="397" y="340" text-anchor="middle">▲ ENTRY</text><rect x="582" y="314" width="42" height="5" rx="2" fill="#dc2626"/><text class="pm-lbl" x="603" y="340" text-anchor="middle">▼ EXIT</text><text class="pm-lbl" x="45" y="28" text-anchor="middle">G ↕ B1</text>`;
+            else svg += `<text class="pm-lbl" x="45" y="28" text-anchor="middle">RAMP TO G</text><text class="pm-lbl" x="755" y="28" text-anchor="middle">G RAMP</text>`;
+            svg += `<text class="pm-way" x="400" y="110" text-anchor="middle">CAR AISLE</text><text class="pm-way" x="400" y="220" text-anchor="middle">TWO-WHEELER AISLE</text>`;
+            for (const spot of SPOTS.filter(item => item.level === level)) {
+                const p = spotPosition(spot), shortName = spot.number.split('-').slice(1).join('');
+                const cls = spot.status === 'available' ? 'free' : spot.status;
+                svg += `<g class="pm-spot-group" data-spot="${spot.id}" role="button" tabindex="0" aria-label="${spot.number}, ${spot.status}"><rect class="pm-spot ${cls} ${spot.id === state.selected ? 'sel' : ''}" x="${p.x-p.width/2+2}" y="${p.y-p.height/2+3}" width="${p.width}" height="${p.height}" rx="3" opacity=".25"/><rect class="pm-spot ${cls} ${spot.id === state.selected ? 'sel' : ''}" x="${p.x-p.width/2}" y="${p.y-p.height/2}" width="${p.width}" height="${p.height}" rx="3"><title>${spot.number} · ${spot.status}</title></rect><text class="pm-spot-number" x="${p.x}" y="${p.y+3}" text-anchor="middle">${shortName}</text></g>`;
+            }
+            return svg;
+        }
+
+        function render() {
+            byId('pm-svg').innerHTML = mapLevel(state.level);
+            byId('pm-tabs').innerHTML = LEVELS.map(level => {
+                const car = SPOTS.filter(s => s.level === level && s.type === '4W' && s.status === 'available').length;
+                const bike = SPOTS.filter(s => s.level === level && s.type === '2W' && s.status === 'available').length;
+                return `<li class="nav-item"><a href="#" class="nav-link pm-floor-tab ${level === state.level ? 'active' : ''}" data-level="${level}"><span>Level ${level}</span><span class="pm-floor-counts"><span>🚗 ${car}</span><span>🛵 ${bike}</span></span></a></li>`;
+            }).join('');
+            const shell = byId('pm-scene-shell');
+            shell.classList.toggle('flat', state.mapMode === '2d');
+            shell.style.width = `${state.zoom * 100}%`;
+            shell.style.minWidth = `${720 * state.zoom}px`;
+            byId('pm-zoom-label').textContent = `${Math.round(state.zoom * 100)}%`;
+            document.querySelectorAll('[data-render]').forEach(button => {
+                const active = button.dataset.render === state.mapMode;
+                button.classList.toggle('btn-primary', active);
+                button.classList.toggle('btn-outline-primary', !active);
+            });
+            const spot = SPOTS.find(item => item.id === state.selected);
+            byId('pm-info').innerHTML = spot
+                ? `<div class="small text-muted">Selected parking bay</div><div class="d-flex align-items-center justify-content-between gap-2"><strong class="fs-4">${spot.number}</strong><span class="pm-selected-status ${spot.status}">${spot.status}</span></div><div class="d-flex gap-2 mt-2"><span class="badge text-bg-light border">Level ${spot.level}</span><span class="badge text-bg-light border">${spot.type === '4W' ? 'Four-wheeler' : 'Two-wheeler'}</span></div>`
+                : `<div class="fw-semibold">Select a bay on the map.</div><div class="small mt-1">${state.level} has ${SPOTS.filter(s => s.level === state.level && s.type === '4W').length} car bays and ${SPOTS.filter(s => s.level === state.level && s.type === '2W').length} two-wheeler bays.</div>`;
+        }
+
+        document.addEventListener('click', event => {
+            const bay = event.target.closest('[data-spot]');
+            const tab = event.target.closest('[data-level]');
+            const mode = event.target.closest('[data-render]');
+            if (bay) { state.selected = Number(bay.dataset.spot); render(); }
+            else if (tab) { event.preventDefault(); state.level = tab.dataset.level; state.selected = null; render(); }
+            else if (mode) { state.mapMode = mode.dataset.render; render(); }
+            else if (event.target.id === 'pm-zoom-in') { state.zoom = Math.min(1.8, +(state.zoom + .1).toFixed(1)); render(); }
+            else if (event.target.id === 'pm-zoom-out') { state.zoom = Math.max(.7, +(state.zoom - .1).toFixed(1)); render(); }
+            else if (event.target.id === 'pm-zoom-reset') { state.zoom = 1; render(); }
+        });
+        document.addEventListener('keydown', event => {
+            if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-spot]')) {
+                event.preventDefault(); state.selected = Number(event.target.dataset.spot); render();
+            }
+        });
+        render();
+    </script>
+</body>
+</html>

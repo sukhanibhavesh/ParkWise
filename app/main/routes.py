@@ -117,7 +117,19 @@ def mall_dashboard(slug):
     if mall is None:
         abort(404)
 
-    availability = AVAILABILITY_BY_MALL.get(slug)
+    levels, availability_summary = _mall_parking_data(mall)
+    return render_template(
+        'mall_dashboard.html',
+        title=f"{mall['name']} parking",
+        mall=mall,
+        levels=levels,
+        availability_summary=availability_summary,
+        four_wheeler_capacity=FOUR_WHEELER_SPOTS_PER_LEVEL,
+        two_wheeler_capacity=TWO_WHEELER_SPOTS_PER_LEVEL,
+    )
+
+def _mall_parking_data(mall):
+    availability = AVAILABILITY_BY_MALL.get(mall['slug'])
     levels = []
     for level in mall['levels']:
         four_wheeler_codes = [f'{level}-{section}{number:02d}' for section in ('A', 'B') for number in range(1, 11)]
@@ -153,15 +165,38 @@ def mall_dashboard(slug):
             {'name': 'Booked', 'percent': availability['booked_percent'], 'count': booked_count, 'status': 'booked'},
             {'name': 'Available', 'percent': 100 - availability['occupied_percent'] - availability['booked_percent'], 'count': total_spots - occupied_count - booked_count, 'status': 'available'},
         ]
+    return levels, availability_summary
+
+@bp.route('/malls/<slug>/park-map')
+def mall_park_map(slug):
+    mall = next((item for item in MALLS if item['slug'] == slug), None)
+    if mall is None:
+        abort(404)
+
+    levels, availability_summary = _mall_parking_data(mall)
+    map_spots = []
+    next_id = 1
+    for level in levels:
+        for spot_type, key in (('4W', 'four_wheeler_spots'), ('2W', 'two_wheeler_spots')):
+            for spot in level[key]:
+                section = spot['name'].split('-')[1][0]
+                map_spots.append({
+                    'id': next_id,
+                    'number': spot['name'],
+                    'level': level['name'],
+                    'section': section,
+                    'type': spot_type,
+                    'status': spot['status'],
+                })
+                next_id += 1
 
     return render_template(
-        'mall_dashboard.html',
-        title=f"{mall['name']} parking",
+        'mall_park_map.html',
+        title=f"{mall['name']} park map",
         mall=mall,
-        levels=levels,
+        levels=mall['levels'],
+        spots=map_spots,
         availability_summary=availability_summary,
-        four_wheeler_capacity=FOUR_WHEELER_SPOTS_PER_LEVEL,
-        two_wheeler_capacity=TWO_WHEELER_SPOTS_PER_LEVEL,
     )
 def count_free(spots, spot_type):
     return len([s for s in spots if s.status == 'free' and s.spot_type == spot_type])
