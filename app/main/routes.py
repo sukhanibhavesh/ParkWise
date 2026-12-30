@@ -91,12 +91,12 @@ def health():
 @bp.route('/index')
 def index():
     malls = [
-        {'name': 'Phoenix Marketcity', 'area': 'Viman Nagar', 'address': 'Phoenix Marketcity, 207, Pune Nagar Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014', 'map_query': 'Phoenix Marketcity Pune'},
-        {'name': 'Amanora Mall', 'area': 'Hadapsar', 'address': 'Hadapsar-Kharadi Bypass, Hadapsar, Pune, Maharashtra 411028', 'map_query': 'Amanora Mall Pune'},
-        {'name': 'Seasons Mall', 'area': 'Magarpatta City', 'address': 'Magarpatta City, Hadapsar, Pune, Maharashtra 411013', 'map_query': 'Seasons Mall Pune'},
-        {'name': 'Westend Mall', 'area': 'Aundh', 'address': 'DP Road, Aundh, Pune, Maharashtra 411007', 'map_query': 'Westend Mall Pune'},
-        {'name': 'The Pavillion', 'area': 'Senapati Bapat Road', 'address': 'Senapati Bapat Road, next to JW Marriott, Model Colony, Shivajinagar, Pune, Maharashtra 411016', 'map_query': 'The Pavillion Pune'},
-        {'name': 'Kumar Pacific Mall', 'area': 'Swargate', 'address': 'Shankar Sheth Road, near Swargate, Pune, Maharashtra', 'map_query': 'Kumar Pacific Mall Pune'},
+        {'name': 'Phoenix Marketcity', 'address': 'Phoenix Marketcity, 207, Pune Nagar Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014', 'map_query': 'Phoenix Marketcity Pune'},
+        {'name': 'Amanora Mall', 'address': 'Hadapsar-Kharadi Bypass, Hadapsar, Pune, Maharashtra 411028', 'map_query': 'Amanora Mall Pune'},
+        {'name': 'Seasons Mall', 'address': 'Magarpatta City, Hadapsar, Pune, Maharashtra 411013', 'map_query': 'Seasons Mall Pune'},
+        {'name': 'Westend Mall', 'address': 'DP Road, Aundh, Pune, Maharashtra 411007', 'map_query': 'Westend Mall Pune'},
+        {'name': 'The Pavillion', 'address': 'Senapati Bapat Road, next to JW Marriott, Model Colony, Shivajinagar, Pune, Maharashtra 411016', 'map_query': 'The Pavillion Pune'},
+        {'name': 'Kumar Pacific Mall', 'address': 'Shankar Sheth Road, near Swargate, Pune, Maharashtra', 'map_query': 'Kumar Pacific Mall Pune'},
     ]
     return render_template('index.html', title='Find a mall', malls=malls)
 def count_free(spots, spot_type):
