@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .pm-map-viewport { width: 100%; overflow: auto; overscroll-behavior: contain; padding: 4px 4px 20px; touch-action: pan-x pan-y; }
+    .pm-scene-shell { position: relative; isolation: isolate; perspective: 1200px; width: 100%; min-width: 720px; margin: 0 auto 14px; transition: width .2s ease; }
+    .pm-scene-shell::after { content: ''; position: absolute; z-index: -1; left: 2%; right: 2%; bottom: -11px; height: 22px; border-radius: 0 0 24px 24px; background: linear-gradient(180deg, #94a3b8, #475569); box-shadow: 0 18px 24px rgba(15, 23, 42, .2); }
+    #pm-svg { display: block; position: relative; width: 100%; height: auto; border: 1px solid #cbd5e1; border-radius: 18px; overflow: hidden; background: #dce5ee; box-shadow: 0 18px 34px rgba(15, 23, 42, .2), inset 0 1px rgba(255,255,255,.8); transform: rotateX(5deg) rotateZ(-.45deg); transform-origin: center 56%; transition: transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s ease; }
+    .pm-scene-shell:hover #pm-svg { transform: rotateX(2deg) rotateZ(0); box-shadow: 0 24px 42px rgba(15, 23, 42, .24); }
+    .pm-scene-shell.flat { perspective: none; }
+    .pm-scene-shell.flat::after { display: none; }
+    .pm-scene-shell.flat #pm-svg, .pm-scene-shell.flat:hover #pm-svg { transform: none; border-radius: 10px; box-shadow: 0 4px 14px rgba(15,23,42,.12); }
+    .pm-spot-group { cursor: pointer; }
+    .pm-spot { stroke: rgba(255,255,255,.95); stroke-width: 1; cursor: pointer; filter: drop-shadow(0 2px 1px rgba(15,23,42,.25)); transition: filter .18s ease, opacity .18s ease; }
+    .pm-spot-depth { fill: #0f172a; opacity: .25; pointer-events: none; }
+    .pm-spot-group:hover .pm-spot { filter: drop-shadow(0 5px 3px rgba(15,23,42,.35)); }
+    .pm-spot.free { fill: #22c55e; } .pm-spot.occupied { fill: #ef4444; }
+    .pm-spot.blocked { fill: #facc15; } .pm-spot.booked { fill: #f97316; } .pm-spot.mine { fill: #2563eb; }
+    .pm-spot.mine:not(.sel) { stroke: #172554; stroke-width: 2; filter: drop-shadow(0 0 4px rgba(37,99,235,.75)); }
+    .pm-spot.incompatible { opacity: .22; cursor: not-allowed; stroke: #334155; stroke-width: 1.5; stroke-dasharray: 2 2; }
+    .pm-spot.unavailable { opacity: .72; cursor: not-allowed; }
+    .pm-spot.sel { stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 4px #0f172a) drop-shadow(0 0 2px #fff); }
+    .pm-spot-number { font: 700 7.5px sans-serif; fill: #0f172a; pointer-events: none; paint-order: stroke; stroke: rgba(255,255,255,.85); stroke-width: .7px; }
+    .pm-route { fill: none; stroke: #7c3aed; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 10 8; animation: pmdash 1s linear infinite; filter: drop-shadow(0 2px 2px rgba(76,29,149,.35)); }
+    @keyframes pmdash { to { stroke-dashoffset: -18; } }
+    .pm-road-curb { stroke: #64748b; stroke-width: 31; fill: none; stroke-linecap: round; opacity: .5; }
+    .pm-road { stroke: #334155; stroke-width: 24; fill: none; stroke-linecap: round; }
+    .pm-road-center { stroke: #f8d36c; stroke-width: 1.3; fill: none; stroke-dasharray: 8 9; opacity: .9; }
+    .pm-lbl { font: 700 11px sans-serif; fill: #1e3a5f; paint-order: stroke; stroke: #eaf0f6; stroke-width: 2.5px; stroke-linejoin: round; }
+    .pm-way { font: 700 7px sans-serif; fill: #f8fafc; letter-spacing: .5px; }
+    .pm-deck-grid { opacity: .28; }
+    .pm-driver-body { fill: #172554; stroke: white; stroke-width: 1.2; filter: drop-shadow(0 3px 2px rgba(15,23,42,.45)); }
+    .pm-driver-glass { fill: #93c5fd; stroke: #e0f2fe; stroke-width: .6; }
+    .pm-arrival { fill: #8b5cf6; stroke: #fff; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: pm-arrive 1.4s ease-out infinite; }
+    @keyframes pm-arrive { 50% { r: 12px; opacity: .55; } }
+    .pm-step { border-left: 4px solid #cbd5e1; cursor: pointer; }
+    .pm-step.on { border-color: #7c3aed; background: #f5f3ff; }
+    .pm-stay { background: #dcfce7; color: #166534; font-weight: 700; border-radius: 6px; padding: 1px 8px; font-size: .8rem; }
+    .pm-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem; }
+    .pm-legend-item { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .5rem; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; white-space: nowrap; }
+    .pm-legend-dot { width: .65rem; height: .65rem; border-radius: 3px; display: inline-block; }
+    .pm-floor-tab { display: inline-flex !important; align-items: center; gap: .55rem; }
+    .pm-floor-counts { display: inline-flex; gap: .35rem; font-size: .72rem; opacity: .9; }
+    .pm-floor-counts span { border-radius: 999px; padding: .1rem .35rem; background: rgba(255,255,255,.55); }
+    .nav-pills .nav-link.active .pm-floor-counts span { background: rgba(255,255,255,.2); }
+    .pm-controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+    .pm-control-btn { min-width: 38px; }
+    .pm-selected-status { display: inline-flex; align-items: center; padding: .2rem .65rem; border-radius: 999px; font-size: .8rem; font-weight: 700; text-transform: capitalize; }
+    .pm-selected-status.free { color: #166534; background: #dcfce7; }
+    .pm-selected-status.occupied { color: #991b1b; background: #fee2e2; }
+    .pm-selected-status.blocked { color: #854d0e; background: #fef3c7; }
+    .pm-selected-status.booked { color: #9a3412; background: #ffedd5; }
+    .pm-selected-status.mine { color: #1e40af; background: #dbeafe; }
+    @media (max-width: 767.98px) {
+        .pm-floor-tab { display: grid !important; gap: .15rem; }
+        .pm-floor-counts { font-size: .65rem; }
+        .pm-legend { gap: .35rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #pm-svg, .pm-route, .pm-spot, .pm-arrival, .pm-scene-shell { transition: none !important; animation: none !important; }
+        #pm-svg, .pm-scene-shell:hover #pm-svg { transform: none; }
+    }
+</style>
+
+<div class="container-fluid py-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between mb-3 gap-2">
+        <div>
+            <h3 class="fw-bold mb-0">🗺️ Park Map</h3>
+            <p class="text-muted mb-0">Explore the parking deck, choose a bay, and follow the animated route.</p>
+        </div>
+        <span class="badge rounded-pill text-bg-light border px-3 py-2">Your vehicle: {{ '🏍️ Bike' if vehicle == 'Bike' else '🚗 Car' }}</span>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12 col-lg-8" id="pm-map-col">
+            <ul class="nav nav-pills mb-2 gap-2" id="pm-tabs" aria-label="Parking floor availability"></ul>
+            <div id="pm-floor-state" class="small mb-2" aria-live="polite"></div>
+            <div class="pm-controls">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Map perspective">
+                    <button type="button" class="btn btn-outline-primary" data-render="2d">2D</button>
+                    <button type="button" class="btn btn-primary" data-render="3d">3D</button>
+                </div>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Map zoom">
+                    <button type="button" class="btn btn-outline-secondary pm-control-btn" id="pm-zoom-out" aria-label="Zoom out">−</button>
+                    <span class="btn btn-light border" id="pm-zoom-label" aria-live="polite">100%</span>
+                    <button type="button" class="btn btn-outline-secondary pm-control-btn" id="pm-zoom-in" aria-label="Zoom in">+</button>
+                    <button type="button" class="btn btn-outline-secondary" id="pm-zoom-reset">Reset</button>
+                </div>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Pan map">
+                    <button type="button" class="btn btn-outline-secondary" data-pan="0,-1" aria-label="Pan map up">↑</button>
+                    <button type="button" class="btn btn-outline-secondary" data-pan="-1,0" aria-label="Pan map left">←</button>
+                    <button type="button" class="btn btn-outline-secondary" data-pan="0,1" aria-label="Pan map down">↓</button>
+                    <button type="button" class="btn btn-outline-secondary" data-pan="1,0" aria-label="Pan map right">→</button>
+                </div>
+                <button type="button" class="btn btn-outline-success btn-sm d-none" id="pm-locate-vehicle">📍 Locate my vehicle</button>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="pm-panel-toggle" aria-controls="pm-panel" aria-expanded="true">Hide details</button>
+            </div>
+            <div class="pm-map-viewport" id="pm-map-viewport" aria-label="Scrollable parking map">
+              <div class="pm-scene-shell" id="pm-scene-shell" aria-label="Parking deck map">
+                <svg id="pm-svg" viewBox="0 0 800 360" role="img" aria-label="Parking levels with available and occupied bays"></svg>
+              </div>
+            </div>
+            <div class="pm-legend small text-muted mt-1" aria-label="Map legend">
+                <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#22c55e"></i>Free</span>
+                <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#ef4444"></i>Occupied</span>
+                <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#facc15"></i>Blocked</span>
+                <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#f97316"></i>Booked</span>
+                <span class="pm-legend-item"><i class="pm-legend-dot" style="background:#2563eb"></i>Your spot</span>
+                <span class="pm-legend-item">Faded = wrong vehicle</span>
+                <span class="pm-legend-item" style="color:#6d28d9">━━ Route</span>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-4" id="pm-panel">
+            <div class="card border-0 shadow-sm rounded-4 mb-3">
+                <div class="card-body">
+                    <div id="pm-info" class="text-muted">No spot selected.</div>
+                    <button class="btn btn-outline-primary btn-sm mt-3" id="pm-suggest">✨ Find nearest compatible spot</button>
+                </div>
+            </div>
+            <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-body">
+                    <div class="btn-group btn-group-sm mb-2 w-100" id="pm-view">
+                        <button class="btn btn-outline-dark" data-w="in">Going in</button>
+                        <button class="btn btn-outline-dark" data-w="out">Leaving</button>
+                    </div>
+                    <select id="pm-mode" class="form-select form-select-sm mb-2">
+                        <option value="up">I'm coming from outside / from below (ramp up)</option>
+                        <option value="down">I'm coming down the ramp from the level above</option>
+                    </select>
+                    <div id="pm-steps" class="d-grid gap-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const SPOTS = {{ spots|tojson }};
+const W = 800, H = 360, CAR_Y = 64, BIKE_Y = 167, CL = 115, BL = 225, LX = 45, RX = 755, BOT = 300, EX = 580, EN = 400;
+const MYVEH = "{{ 'bike' if vehicle == 'Bike' else 'car' }}";
+const typeOk = s => s.type === (MYVEH === 'bike' ? '2W' : '4W');
+const RE = /^L(\d)-([A-D])(\d+)$/;
+const savedPanelCollapsed = (() => { try { return localStorage.getItem('parkWiseMapPanelCollapsed') === 'true'; } catch (_) { return false; } })();
+const st = { veh: "{{ 'bike' if vehicle == 'Bike' else 'car' }}", lv: 1, sel: null, view: 'in', mode: 'up', mapMode: '3d', zoom: 1, panelCollapsed: savedPanelCollapsed };
+const $ = id => document.getElementById(id);
+
+function pos(s) {
+    const m = RE.exec(s.number); if (!m) return null;
+    const sec = m[2], i = +m[3], car = sec < 'C';
+    const w = car ? 28 : 280 / 15, x0 = (sec === 'A' || sec === 'C') ? 95 : 425;
+    return { sec, i, car, w, x: x0 + (i - 1) * w + w / 2, x0, y: car ? CAR_Y : BIKE_Y, lane: car ? CL : BL };
+}
+function displaySpotNumber(s) {
+    const m = RE.exec(s.number); if (!m) return s.number;
+    if (m[2] === 'C') return `Lobby 1 · Bay ${m[3]}`;
+    if (m[2] === 'D') return `Lobby 2 · Bay ${m[3]}`;
+    return s.number;
+}
+const dist = pts => pts.reduce((a, p, i) => i ? a + Math.abs(p[0] - pts[i - 1][0]) + Math.abs(p[1] - pts[i - 1][1]) : 0, 0);
+
+function legsIn(s, p) {
+    const T = s.floor, aisle = p.car ? 'car aisle' : 'bike aisle', legs = [];
+    const up = st.mode === 'up' || T === 3;
+    const tail = h => `Spot <b>${displaySpotNumber(s)}</b> is on your ${h}.`;
+    if (up) {
+        if (T > 1) {
+            legs.push({ lv: 1, pts: [[EN, H - 25], [EN, BOT], [LX, BOT], [LX, 45]],
+                txt: 'Enter from outside, turn <b>left</b> along the bottom lane, then drive <b>up the left lane</b> to the RAMP UP.' });
+            for (let k = 2; k < T; k++) legs.push({ lv: k, pts: [[LX, BOT], [LX, 45]],
+                txt: `Level ${k}: you arrive bottom-left. Not your level, so keep going straight up the left lane to the next RAMP UP.` });
+            legs.push({ lv: T, stay: true, pts: [[LX, BOT], [LX, p.lane], [p.x, p.lane], [p.x, p.y]],
+                txt: `Level ${T}: you arrive bottom-left. <span class="pm-stay">STAY HERE</span> Do not take the ramp up again. Drive <b>north</b> along the left lane, turn <b>right</b> into the ${aisle}, drive east. ${tail('left')}` });
+        } else {
+            const d = p.x < EN ? -1 : 1;
+            legs.push({ lv: 1, stay: true, pts: [[EN, H - 25], [EN, p.lane], [p.x, p.lane], [p.x, p.y]],
+                txt: `Enter from outside and drive straight up the centre road to the ${aisle}. Turn <b>${d < 0 ? 'left' : 'right'}</b>. ${tail(d < 0 ? 'right' : 'left')}` });
+        }
+    } else {
+        legs.push({ lv: T, stay: true, pts: [[RX, 45], [RX, p.lane], [p.x, p.lane], [p.x, p.y]],
+            txt: `Level ${T}: you arrive top-right from the ramp down. <span class="pm-stay">STAY HERE</span> Drive <b>south</b> along the right lane, turn <b>right</b> into the ${aisle}, drive west. ${tail('right')}` });
+    }
+    return legs;
+}
+
+function legsOut(s, p) {
+    const T = s.floor, legs = [];
+    if (T === 1) {
+        legs.push({ lv: 1, pts: [[p.x, p.y], [p.x, p.lane], [RX, p.lane], [RX, BOT], [EX, BOT], [EX, H - 25]],
+            txt: 'Back out and drive <b>east</b> along the aisle to the right lane. Go <b>south</b>, turn <b>west</b> along the lower lane to the marked exit lane, then follow it <b>south through EXIT</b>.' });
+        return legs;
+    }
+    legs.push({ lv: T, pts: [[p.x, p.y], [p.x, p.lane], [RX, p.lane], [RX, H - 25]],
+        txt: `Back out, drive <b>east</b> along the aisle to the right lane, then <b>south</b> to the RAMP DOWN (bottom-right).` });
+    for (let k = T - 1; k >= 1; k--) {
+        legs.push(k > 1
+            ? { lv: k, pts: [[RX, 45], [RX, H - 25]], txt: `Level ${k}: you arrive top-right. Keep going down the right lane to the next RAMP DOWN.` }
+            : { lv: 1, pts: [[RX, 45], [RX, BOT], [EX, BOT], [EX, H - 25]], txt: 'Level 1: you arrive top-right. Follow the right lane down, turn <b>west</b> to the marked exit lane, then follow it <b>south through EXIT</b>.' });
+    }
+    return legs;
+}
+
+function route() {
+    const s = SPOTS.find(x => x.id === st.sel); if (!s) return [];
+    const p = pos(s); if (!p) return [];
+    return st.view === 'in' ? legsIn(s, p) : legsOut(s, p);
+}
+
+function svgLevel(lv) {
+    const road = (a, b, c, d) => `<path class="pm-road-curb" d="M${a},${b} L${c},${d}"/><path class="pm-road" d="M${a},${b} L${c},${d}"/><path class="pm-road-center" d="M${a},${b} L${c},${d}"/>`;
+    const lobby = (cx, name, fill, stroke) => {
+        const lift = x => `<g aria-label="Elevator"><rect x="${x - 8}" y="252" width="16" height="18" rx="3" fill="#fff" stroke="${stroke}" stroke-width="1.2"/><path d="M${x} 256v10m-3-7 3-3 3 3m-6 4 3 3 3-3" fill="none" stroke="${stroke}" stroke-width="1.2"/><path d="M${x - 4} 269v-7m8 7v-7" fill="none" stroke="#64748b" stroke-width=".7"/></g>`;
+        const stairs = x => `<g aria-label="Stairs"><path d="M${x - 10} 270h20v-18h-4v14h-4v-10h-4v6h-4v-2h-4z" fill="#fff" stroke="${stroke}" stroke-width="1.2" stroke-linejoin="round"/><path d="M${x - 8} 268h4v-4h4v-4h4v-4" fill="none" stroke="${stroke}" stroke-width="1.4" stroke-linejoin="round"/></g>`;
+        return `<g aria-label="${name}: two lifts and one staircase"><rect x="${cx - 68}" y="236" width="136" height="48" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/><text class="pm-lbl" x="${cx}" y="248" text-anchor="middle">${name.toUpperCase()}</text>${lift(cx - 40)}${lift(cx)}${stairs(cx + 40)}</g>`;
+    };
+    let o = `<defs>
+        <linearGradient id="pm-floor" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient>
+        <pattern id="pm-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#94a3b8" stroke-width=".55"/></pattern>
+        <linearGradient id="pm-car-shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#60a5fa"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
+    </defs>`;
+    o += '<rect x="8" y="8" width="784" height="344" rx="26" fill="url(#pm-floor)"/><rect class="pm-deck-grid" x="8" y="8" width="784" height="344" rx="26" fill="url(#pm-grid)"/>';
+    o += '<rect x="86" y="42" width="294" height="45" rx="10" fill="#bfdbfe" opacity=".52"/><rect x="420" y="42" width="294" height="45" rx="10" fill="#bfdbfe" opacity=".52"/><rect x="86" y="146" width="294" height="42" rx="10" fill="#bbf7d0" opacity=".5"/><rect x="420" y="146" width="294" height="42" rx="10" fill="#bbf7d0" opacity=".5"/>';
+    o += road(LX, lv < 3 ? 45 : CL, LX, BOT) + road(RX, 45, RX, BOT) + road(LX, BOT, RX, BOT) + road(LX, CL, RX, CL) + road(LX, BL, RX, BL);
+    if (lv === 1) o += road(EN, CL, EN, H - 25);
+    if (lv === 1) o += road(EX, BOT, EX, H - 25);
+    o += lobby(235, 'Lobby 1', '#dbeafe', '#1d4ed8') + lobby(565, 'Lobby 2', '#fef3c7', '#a16207');
+    o += '<text class="pm-lbl" x="235" y="30" text-anchor="middle">A · Cars</text><text class="pm-lbl" x="565" y="30" text-anchor="middle">B · Cars</text>';
+    o += '<text class="pm-lbl" x="235" y="205" text-anchor="middle">Lobby 1 · Bikes</text><text class="pm-lbl" x="565" y="205" text-anchor="middle">Lobby 2 · Bikes</text>';
+    if (lv < 3) o += `<text class="pm-lbl" x="${LX}" y="28" text-anchor="middle">▲ UP to L${lv + 1}</text>`;
+    if (lv > 1) o += `<text class="pm-lbl" x="${LX}" y="${H - 14}" text-anchor="middle">from L${lv - 1}</text>`;
+    if (lv < 3) o += `<text class="pm-lbl" x="${RX}" y="28" text-anchor="middle">from L${lv + 1}</text>`;
+    if (lv > 1) o += `<text class="pm-lbl" x="${RX}" y="${H - 14}" text-anchor="middle">▼ DOWN to L${lv - 1}</text>`;
+    if (lv < 3) o += `<text class="pm-way" x="${LX + 15}" y="178" transform="rotate(-90 ${LX + 15} 178)" text-anchor="middle">UP RAMP</text>`;
+    if (lv > 1) o += `<text class="pm-way" x="${RX - 15}" y="178" transform="rotate(90 ${RX - 15} 178)" text-anchor="middle">DOWN RAMP</text>`;
+    if (lv === 1) o += `<g aria-hidden="true"><rect x="${EN - 21}" y="${BOT + 10}" width="42" height="5" rx="2" fill="#16a34a"/><path d="M${EN - 15},${BOT + 16}h30" stroke="#15803d" stroke-width="2"/><rect x="${EX - 21}" y="${BOT + 10}" width="42" height="5" rx="2" fill="#dc2626"/><path d="M${EX - 15},${BOT + 16}h30" stroke="#991b1b" stroke-width="2"/><text class="pm-lbl" x="${EN}" y="${H - 10}" text-anchor="middle">▲ ENTRY</text><text class="pm-lbl" x="${EX}" y="${H - 10}" text-anchor="middle">▼ EXIT</text></g>`;
+    for (const s of SPOTS) {
+        if (s.floor !== lv) continue; const p = pos(s); if (!p) continue;
+        const isCompatible = typeOk(s);
+        const cls = ['pm-spot', s.mine ? 'mine' : s.status, isCompatible ? '' : 'incompatible', s.status !== 'free' && !s.mine ? 'unavailable' : '', s.id === st.sel ? 'sel' : ''].filter(Boolean).join(' ');
+        const h = p.car ? 38 : 32, w = p.car ? 25 : 18;
+        const m = RE.exec(s.number);
+        const shortNumber = m && (m[2] === 'C' || m[2] === 'D') ? m[3] : s.number.split('-').slice(1).join('');
+        const statusName = s.mine ? 'your spot' : s.status;
+        const stateCode = s.mine ? 'M' : ({ free: 'F', occupied: 'O', blocked: 'B', booked: 'R' }[s.status] || '?');
+        const displayName = displaySpotNumber(s);
+        o += `<g class="pm-spot-group" role="button" tabindex="0" aria-label="${displayName}, ${statusName}${isCompatible ? '' : ', wrong vehicle type'}"><rect class="pm-spot-depth" x="${p.x - w / 2 + 2}" y="${p.y - h / 2 + 3}" width="${w}" height="${h}" rx="3"/><rect class="${cls}" data-id="${s.id}" x="${p.x - w / 2}" y="${p.y - h / 2}" width="${w}" height="${h}" rx="3"><title>${displayName} · ${statusName}${isCompatible ? '' : ' · wrong vehicle type'}</title></rect><text class="pm-spot-number" x="${p.x}" y="${p.y - 1}" text-anchor="middle">${shortNumber}</text><text class="pm-spot-number" x="${p.x}" y="${p.y + 7}" text-anchor="middle">${stateCode}</text></g>`;
+    }
+    for (const l of route()) if (l.lv === lv) {
+        const d = `M${l.pts.map(q => q.join(',')).join(' L')}`;
+        const end = l.pts[l.pts.length - 1];
+        o += `<path class="pm-route" d="${d}"/><circle class="pm-arrival" cx="${end[0]}" cy="${end[1]}" r="7"/>`;
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            o += `<g class="pm-driver" aria-hidden="true"><animateMotion dur="3.4s" repeatCount="indefinite" rotate="auto" path="${d}"/><rect class="pm-driver-body" x="-9" y="-5" width="18" height="10" rx="4"/><rect class="pm-driver-glass" x="-3" y="-3.5" width="6" height="7" rx="2"/><circle cx="-6" cy="-5" r="1.4" fill="#0f172a"/><circle cx="6" cy="-5" r="1.4" fill="#0f172a"/><circle cx="-6" cy="5" r="1.4" fill="#0f172a"/><circle cx="6" cy="5" r="1.4" fill="#0f172a"/><path d="M-8 -2h-2m20 0h-2" stroke="#fef08a" stroke-width="1.5" stroke-linecap="round"/></g>`;
+        }
+    }
+    return o;
+}
+
+function render() {
+    $('pm-svg').innerHTML = svgLevel(st.lv);
+    $('pm-tabs').innerHTML = [1, 2, 3].map(l => {
+        const free = t => SPOTS.filter(s => s.floor === l && s.type === t && s.status === 'free').length;
+        const cars = free('4W'), bikes = free('2W');
+        return `<li class="nav-item"><a href="#" class="nav-link pm-floor-tab ${l === st.lv ? 'active' : ''}" data-l="${l}" aria-label="Level ${l}, ${cars} free car spots and ${bikes} free bike spots"><span>Level ${l}</span><span class="pm-floor-counts"><span>🚗 ${cars}</span><span>🏍️ ${bikes}</span></span></a></li>`;
+    }).join('');
+    const fitType = MYVEH === 'bike' ? '2W' : '4W';
+    const fitLabel = MYVEH === 'bike' ? 'bike' : 'car';
+    const freeHere = SPOTS.filter(s => s.floor === st.lv && s.type === fitType && s.status === 'free').length;
+    const freeEverywhere = SPOTS.filter(s => s.type === fitType && s.status === 'free').length;
+    const myVehicle = SPOTS.find(s => s.mine && s.status === 'occupied');
+    $('pm-locate-vehicle').classList.toggle('d-none', !myVehicle);
+    $('pm-floor-state').innerHTML = freeHere
+        ? `<span class="text-success fw-semibold">${freeHere} free ${fitLabel} spot${freeHere === 1 ? '' : 's'} on Level ${st.lv}.</span>`
+        : (freeEverywhere
+            ? `<div class="alert alert-warning py-2 px-3 mb-0">No free ${fitLabel} spots on Level ${st.lv}. There ${freeEverywhere === 1 ? 'is' : 'are'} ${freeEverywhere} on other levels.</div>`
+            : `<div class="alert alert-danger py-2 px-3 mb-0">No free ${fitLabel} spots are available on any level. Please try again later.</div>`);
+    const shell = $('pm-scene-shell');
+    shell.classList.toggle('flat', st.mapMode === '2d');
+    shell.style.width = `${st.zoom * 100}%`;
+    shell.style.minWidth = `${720 * st.zoom}px`;
+    $('pm-zoom-label').textContent = `${Math.round(st.zoom * 100)}%`;
+    document.querySelectorAll('[data-render]').forEach(b => {
+        const active = b.dataset.render === st.mapMode;
+        b.classList.toggle('btn-primary', active); b.classList.toggle('btn-outline-primary', !active);
+    });
+    document.querySelectorAll('#pm-view button').forEach(b => b.classList.toggle('active', b.dataset.w === st.view));
+    const s = SPOTS.find(x => x.id === st.sel);
+    $('pm-mode').style.display = (st.view === 'in' && s && s.floor < 3) ? '' : 'none';
+    if (!s) {
+        $('pm-info').innerHTML = `<div class="fw-semibold">Choose a spot to see its details.</div><div class="small mt-1">${freeEverywhere ? `Showing ${freeHere} compatible free ${fitLabel} spots on this level.` : `No compatible ${fitLabel} spaces are currently available.`}</div>`;
+        $('pm-steps').innerHTML = ''; return;
+    }
+    const current = SPOTS.find(x => x.mine && x.status === 'occupied');
+    const statusText = s.mine ? 'Your spot' : s.status;
+    let reason = '';
+    if (s.mine) reason = 'This is your current parking spot.';
+    else if (s.status === 'occupied') reason = 'This bay is occupied.';
+    else if (s.status === 'blocked') reason = 'This bay is blocked and cannot be used right now.';
+    else if (s.status === 'booked') reason = 'This bay is booked and reserved.';
+    else if (!typeOk(s)) reason = `This is a ${s.type === '4W' ? 'car' : 'bike'} bay. Your profile vehicle is a ${MYVEH}.`;
+    else if (current) reason = `You already have an active session at ${displaySpotNumber(current)}. Unpark there before choosing another bay.`;
+    const canPark = s.status === 'free' && typeOk(s) && !current;
+    $('pm-info').innerHTML = `<div class="d-flex align-items-start justify-content-between gap-2"><div><div class="small text-muted">Selected parking bay</div><div class="fw-bold fs-4">${displaySpotNumber(s)}</div></div><span class="pm-selected-status ${s.mine ? 'mine' : s.status}">${statusText}</span></div><div class="d-flex flex-wrap gap-2 mt-2"><span class="badge text-bg-light border">Level ${s.floor}</span><span class="badge text-bg-light border">${s.type === '4W' ? 'Car' : 'Bike'} bay</span></div>` +
+        (canPark
+            ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-3"><select id="pm-hours" class="form-select form-select-sm w-auto" aria-label="Parking time limit"><option value="">No time limit</option><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option></select><button class="btn btn-success btn-sm" id="pm-park">🅿️ Park here now</button></div>`
+            : `<div class="alert ${s.mine ? 'alert-primary' : 'alert-warning'} small mt-3 mb-0"><b>Why you can’t park here:</b> ${reason}</div>`);
+    const legs = route(); let n = 0;
+    $('pm-steps').innerHTML = legs.map(l => `<div class="pm-step p-2 rounded ${l.lv === st.lv ? 'on' : ''}" data-l="${l.lv}"><span class="badge bg-secondary me-1">${++n}</span><b>Level ${l.lv}</b><div class="small">${l.txt}</div></div>`).join('');
+}
+
+function select(id) { st.sel = id; const s = SPOTS.find(x => x.id === id); if (s) st.lv = (st.view === 'in' && st.mode === 'up' && s.floor > 1) ? 1 : s.floor; render(); }
+
+function locateMyVehicle() {
+    const s = SPOTS.find(x => x.mine && x.status === 'occupied');
+    if (!s) return;
+    st.view = 'in'; st.mode = 'up'; st.sel = s.id; st.lv = s.floor;
+    $('pm-map-viewport').scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+    render();
+}
+
+function setPanelCollapsed(collapsed) {
+    st.panelCollapsed = collapsed;
+    $('pm-panel').classList.toggle('d-none', collapsed);
+    $('pm-map-col').classList.toggle('col-lg-8', !collapsed);
+    $('pm-map-col').classList.toggle('col-lg-12', collapsed);
+    $('pm-panel-toggle').textContent = collapsed ? 'Show details & route' : 'Hide details';
+    $('pm-panel-toggle').setAttribute('aria-expanded', String(!collapsed));
+    try { localStorage.setItem('parkWiseMapPanelCollapsed', String(collapsed)); } catch (_) {}
+}
+
+document.addEventListener('click', e => {
+    if (e.target.id === 'pm-park') { const h = $('pm-hours').value; location.href = `/park/${st.sel}` + (h ? `?hours=${h}` : ''); return; }
+    const sp = e.target.closest('#pm-svg g[role="button"]'), tab = e.target.closest('[data-l]'), w = e.target.closest('#pm-view button');
+    if (sp) select(+sp.querySelector('.pm-spot').dataset.id);
+    else if (tab) { e.preventDefault(); st.lv = +tab.dataset.l; render(); }
+    else if (e.target.closest('[data-render]')) { st.mapMode = e.target.closest('[data-render]').dataset.render; render(); }
+    else if (e.target.id === 'pm-zoom-in') { st.zoom = Math.min(1.8, +(st.zoom + .1).toFixed(1)); render(); }
+    else if (e.target.id === 'pm-zoom-out') { st.zoom = Math.max(.7, +(st.zoom - .1).toFixed(1)); render(); }
+    else if (e.target.id === 'pm-zoom-reset') { st.zoom = 1; render(); }
+    else if (e.target.id === 'pm-locate-vehicle') { locateMyVehicle(); }
+    else if (e.target.id === 'pm-panel-toggle') { setPanelCollapsed(!st.panelCollapsed); }
+    else if (e.target.closest('[data-pan]')) {
+        const [x, y] = e.target.closest('[data-pan]').dataset.pan.split(',').map(Number);
+        $('pm-map-viewport').scrollBy({ left: x * 130, top: y * 130, behavior: 'smooth' });
+    }
+    else if (w) { st.view = w.dataset.w; const s = SPOTS.find(x => x.id === st.sel); if (s) st.lv = (st.view === 'in' && st.mode === 'up' && s.floor > 1) ? 1 : s.floor; render(); }
+});
+document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('#pm-svg g[role="button"]')) {
+        e.preventDefault(); select(+e.target.querySelector('.pm-spot').dataset.id);
+    }
+});
+$('pm-mode').addEventListener('change', e => { st.mode = e.target.value; select(st.sel); });
+$('pm-suggest').addEventListener('click', () => {
+    const t = st.veh === 'car' ? '4W' : '2W'; st.view = 'in';
+    let best = null, bd = 1e9;
+    for (const s of SPOTS) { if (s.type !== t || s.status !== 'free') continue; const p = pos(s); if (!p) continue;
+        const d = dist(legsIn(s, p).flatMap(l => l.pts)); if (d < bd) { bd = d; best = s; } }
+    if (best) select(best.id); else { st.sel = null; render(); }
+});
+
+async function refresh() {
+    try { const r = await fetch('/park-map/data'); if (r.ok) { SPOTS.splice(0, SPOTS.length, ...await r.json()); render(); } } catch (e) {}
+}
+setInterval(refresh, 20000);
+setPanelCollapsed(st.panelCollapsed);
+render();
+if (SPOTS.some(s => s.mine && s.status === 'occupied')) locateMyVehicle();
+else $('pm-suggest').click();
+</script>
+{% endblock %}
