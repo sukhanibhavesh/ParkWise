@@ -14,13 +14,9 @@
         .pm-logo { display:grid; place-items:center; width:36px; height:36px; border-radius:11px; background:var(--green); color:#fff; font-size:20px; }
         .pm-back { color:var(--green); font-size:13px; font-weight:700; text-decoration:none; }
         .pm-map-viewport { width:100%; overflow:auto; overscroll-behavior:contain; padding:4px 4px 20px; touch-action:pan-x pan-y; }
-        .pm-scene-shell { position:relative; isolation:isolate; perspective:1200px; width:100%; min-width:720px; margin:0 auto 14px; transition:width .2s ease; }
+        .pm-scene-shell { position:relative; isolation:isolate; width:100%; min-width:720px; margin:0 auto 14px; transition:width .2s ease; }
         .pm-scene-shell::after { content:''; position:absolute; z-index:-1; left:2%; right:2%; bottom:-11px; height:22px; border-radius:0 0 24px 24px; background:linear-gradient(180deg,#94a3b8,#475569); box-shadow:0 18px 24px rgba(15,23,42,.2); }
-        #pm-svg { display:block; position:relative; width:100%; height:auto; border:1px solid #cbd5e1; border-radius:18px; overflow:hidden; background:#dce5ee; box-shadow:0 18px 34px rgba(15,23,42,.2),inset 0 1px rgba(255,255,255,.8); transform:rotateX(5deg) rotateZ(-.45deg); transform-origin:center 56%; transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .45s ease; }
-        .pm-scene-shell:hover #pm-svg { transform:rotateX(2deg) rotateZ(0); box-shadow:0 24px 42px rgba(15,23,42,.24); }
-        .pm-scene-shell.flat { perspective:none; }
-        .pm-scene-shell.flat::after { display:none; }
-        .pm-scene-shell.flat #pm-svg,.pm-scene-shell.flat:hover #pm-svg { transform:none; border-radius:10px; box-shadow:0 4px 14px rgba(15,23,42,.12); }
+        #pm-svg { display:block; position:relative; width:100%; height:auto; border:1px solid #cbd5e1; border-radius:10px; overflow:hidden; background:#dce5ee; box-shadow:0 4px 14px rgba(15,23,42,.12),inset 0 1px rgba(255,255,255,.8); }
         .pm-spot-group { cursor:pointer; }
         .pm-spot { stroke:rgba(255,255,255,.95); stroke-width:1; cursor:pointer; filter:drop-shadow(0 2px 1px rgba(15,23,42,.25)); transition:filter .18s ease,opacity .18s ease; }
         .pm-spot.free { fill:#22c55e; } .pm-spot.occupied { fill:#ef4444; } .pm-spot.booked { fill:#f97316; } .pm-spot.planned { fill:#94a3b8; }
@@ -48,7 +44,7 @@
         .pm-level-summary { display:flex; flex-wrap:wrap; gap:7px; }
         .pm-level-summary span { padding:5px 8px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; color:#475569; font-size:11px; font-weight:700; }
         @media (max-width:767.98px) { .pm-topbar { padding-inline:16px; } .pm-floor-tab { display:grid!important; gap:.15rem; } .pm-floor-counts { font-size:.65rem; } .pm-legend { gap:.35rem; } .pm-map-controls { justify-content:flex-start; } }
-        @media (prefers-reduced-motion:reduce) { #pm-svg,.pm-spot,.pm-scene-shell { transition:none!important; } #pm-svg,.pm-scene-shell:hover #pm-svg { transform:none; } }
+        @media (prefers-reduced-motion:reduce) { .pm-spot,.pm-scene-shell { transition:none!important; } }
     </style>
 </head>
 <body>
@@ -67,10 +63,7 @@
             <section class="col-12 col-lg-8" id="pm-map-col" aria-label="Parking map">
                 <ul class="nav nav-pills mb-2 gap-2" id="pm-tabs" aria-label="Parking levels"></ul>
                 <div class="pm-map-controls">
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Map perspective">
-                        <button type="button" class="btn btn-outline-primary" data-render="2d">2D</button>
-                        <button type="button" class="btn btn-primary" data-render="3d">3D</button>
-                    </div>
+                    <span class="badge rounded-pill text-bg-light border px-3 py-2" aria-label="Map view is two dimensional">2D map</span>
                     <div class="btn-group btn-group-sm" role="group" aria-label="Map zoom">
                         <button type="button" class="btn btn-outline-secondary" id="pm-zoom-out" aria-label="Zoom out">−</button><span class="btn btn-light border" id="pm-zoom-label">100%</span><button type="button" class="btn btn-outline-secondary" id="pm-zoom-in" aria-label="Zoom in">+</button><button type="button" class="btn btn-outline-secondary" id="pm-zoom-reset">Reset</button>
                     </div>
@@ -101,7 +94,7 @@
     <script>
         const SPOTS = {{ spots|tojson }};
         const LEVELS = {{ levels|tojson }};
-        const state = { level: LEVELS[0], selected: null, mapMode: '3d', zoom: 1 };
+        const state = { level: LEVELS[0], selected: null, zoom: 1 };
         const byId = id => document.getElementById(id);
 
         function spotPosition(spot) {
@@ -141,15 +134,9 @@
                 return `<li class="nav-item"><a href="#" class="nav-link pm-floor-tab ${level === state.level ? 'active' : ''}" data-level="${level}"><span>Level ${level}</span><span class="pm-floor-counts"><span>🚗 ${car}</span><span>🛵 ${bike}</span></span></a></li>`;
             }).join('');
             const shell = byId('pm-scene-shell');
-            shell.classList.toggle('flat', state.mapMode === '2d');
             shell.style.width = `${state.zoom * 100}%`;
             shell.style.minWidth = `${720 * state.zoom}px`;
             byId('pm-zoom-label').textContent = `${Math.round(state.zoom * 100)}%`;
-            document.querySelectorAll('[data-render]').forEach(button => {
-                const active = button.dataset.render === state.mapMode;
-                button.classList.toggle('btn-primary', active);
-                button.classList.toggle('btn-outline-primary', !active);
-            });
             const spot = SPOTS.find(item => item.id === state.selected);
             byId('pm-info').innerHTML = spot
                 ? `<div class="small text-muted">Selected parking bay</div><div class="d-flex align-items-center justify-content-between gap-2"><strong class="fs-4">${spot.number}</strong><span class="pm-selected-status ${spot.status}">${spot.status}</span></div><div class="d-flex gap-2 mt-2"><span class="badge text-bg-light border">Level ${spot.level}</span><span class="badge text-bg-light border">${spot.type === '4W' ? 'Four-wheeler' : 'Two-wheeler'}</span></div>`
@@ -159,10 +146,8 @@
         document.addEventListener('click', event => {
             const bay = event.target.closest('[data-spot]');
             const tab = event.target.closest('[data-level]');
-            const mode = event.target.closest('[data-render]');
             if (bay) { state.selected = Number(bay.dataset.spot); render(); }
             else if (tab) { event.preventDefault(); state.level = tab.dataset.level; state.selected = null; render(); }
-            else if (mode) { state.mapMode = mode.dataset.render; render(); }
             else if (event.target.id === 'pm-zoom-in') { state.zoom = Math.min(1.8, +(state.zoom + .1).toFixed(1)); render(); }
             else if (event.target.id === 'pm-zoom-out') { state.zoom = Math.max(.7, +(state.zoom - .1).toFixed(1)); render(); }
             else if (event.target.id === 'pm-zoom-reset') { state.zoom = 1; render(); }
